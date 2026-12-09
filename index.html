@@ -785,11 +785,12 @@ async function hitoDelete(id){ const r=await sb.from('hitos').delete().eq('id',i
 const GH_CFG=window.SUPABASE_CONFIG||{};
 const GH_DIR=GH_CFG.carpeta||'datos', DG_V='dg3:';
 function ghRepo(){ if(GH_CFG.repo) return GH_CFG.repo; const m=location.hostname.match(/^([^.]+)\.github\.io$/); const seg=location.pathname.split('/').filter(Boolean)[0]; return (m&&seg)?m[1]+'/'+seg:null; }
-function fechaEnNombre(n){ /* dd_mm_aaaa, aaaa_mm_dd o aaaammdd dentro del nombre del archivo */
+function fechaEnNombre(n){ /* dd_mm_aaaa, aaaa_mm_dd, aaaammdd o ddmmaaaa dentro del nombre del archivo */
   const ok=(y,m,d)=>(y>=2020&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31)?Date.UTC(y,m-1,d)/DAY:null; let m,r;
   m=n.match(/(?:^|\D)(\d{2})[._\-](\d{2})[._\-](\d{4})(?!\d)/); if(m){ r=ok(+m[3],+m[2],+m[1]); if(r!=null) return r; }
   m=n.match(/(?:^|\D)(\d{4})[._\-](\d{2})[._\-](\d{2})(?!\d)/); if(m){ r=ok(+m[1],+m[2],+m[3]); if(r!=null) return r; }
   m=n.match(/(?:^|\D)(\d{4})(\d{2})(\d{2})(?!\d)/); if(m){ r=ok(+m[1],+m[2],+m[3]); if(r!=null) return r; }
+  m=n.match(/(?:^|\D)(\d{2})(\d{2})(\d{4})(?!\d)/); if(m){ r=ok(+m[3],+m[2],+m[1]); if(r!=null) return r; }
   return null; }
 async function ghDigest(name,buf){ /* convierte un Excel en un resumen chico, que se guarda en caché */
   const names=XLSX.read(buf,{type:'array',bookSheets:true}).SheetNames;
