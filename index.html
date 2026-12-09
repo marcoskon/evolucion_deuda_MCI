@@ -749,6 +749,13 @@ function buildMora(){
 function setData(reg,snaps,snapp){
   D={com:reg.com.slice(),lib:reg.lib.slice(),rie:reg.rie.slice(),rows:reg.rows};
   R=D.rows.map(r=>({c:r[0],k:r[1],m:r[2],com:r[3],lib:r[4],rie:r[5],ins:r[6]}));
+  // Tipo de riesgo: INV. PROPIO / INV. PROPIA / INV, PROPIO se unifican en uno; y se reasignan códigos puntuales
+  { const RIE_FIX={'MAV200500842':'FCI PYME','MAV300500862':'FCI PYME'}; /* código sin # ni * */
+    const ck=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,''); const nr=[]; const mp=new Map(); let nfix=0, ngrp=0;
+    const canon=n=>/^INVPROP(IO|IA)$/.test(ck(n))?'INV. PROPIO':n;
+    D.rie.forEach((n,i)=>{ const c=canon(n); if(c!==n) ngrp++; mp.set(i,idxOf(nr,c)); });
+    R.forEach(r=>{ const f=RIE_FIX[ck(r.ins)]; if(f){ r.rie=idxOf(nr,f); nfix++; } else r.rie=mp.get(r.rie); });
+    D.rie=nr; META.rieFix={fix:nfix,grp:ngrp}; }
   // Pagarés bursátiles en USD (UMV en el código): se muestra el valor nominal pesificado de GESTION (Reporte de Cheques, col. I); si no figura, nominal USD x TC de referencia
   { let nrep=0, nfb=0; R.forEach(r=>{ if(!/UMV/i.test(r.ins||'')) return; const u=UMV.m[r.ins]; if(u){ r.m=u[0]; nrep++; } else if(UMV.fx){ r.m=Math.round(r.m*UMV.fx*100)/100; nfb++; } }); META.umv={rep:nrep,fb:nfb,fx:UMV.fx,day:UMV.day}; }
   SN=snaps; SNDATES=Object.keys(SN).map(Number).sort((a,b)=>a-b);
