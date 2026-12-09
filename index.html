@@ -119,6 +119,11 @@ tbody tr.click:hover{background:var(--accent-soft)}
 .mbox .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;background:var(--bad-soft);color:var(--bad);font-weight:600}
 .pill.ok{background:var(--grid);color:var(--mute)}
+.pill.baja{background:var(--grid);color:var(--ink);border:1px solid var(--line)}
+#bajaBar{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+#bajaBar input[type=text],#bajaBar input[type=date]{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+#bajaBar input[type=text]{flex:1;min-width:220px}
+.bchk{width:16px;height:16px;cursor:pointer}
 .rng{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute)}
 .rng label{display:flex;gap:4px;align-items:center}
 .rng input{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:var(--rad,8px);padding:4px 6px;font:inherit;color-scheme:light dark}
@@ -246,6 +251,7 @@ body.viewer #dataBody,body.viewer #btnData{display:none !important}
   <div class="card">
     <div class="chead"><h2 id="tTitle">Detalle</h2>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><div class="seg" id="segTbl"><button data-v="lib" class="on">por librador</button><button data-v="com">por comitente</button><button data-v="rie">por riesgo</button><button data-v="ops">operaciones</button><button data-v="mora">cheques en mora</button></div><button class="hbtn" id="btnXls" title="Descargar en Excel lo que muestra la tabla, con los filtros actuales">⬇ Descargar Excel</button></div></div>
+    <div id="bajaBar"><span id="bajaN"></span><label>Fecha de baja <input type="date" id="bajaF"></label><input type="text" id="bajaM" placeholder="Motivo (ej. acuerdo de pago, refinanciado)"><button class="hbtn" id="bajaGo">Dar de baja</button></div>
     <div class="tscroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
     <div class="note">Hacé clic en una fila para filtrar por ese librador / comitente (con Ctrl+clic sumás varios comitentes). Montos en pesos nominales, tal cual figuran en el registro.</div>
   </div>
@@ -617,14 +623,41 @@ function table(C,vivoTot){
   const t=S.tbl; const th=$('thead'), tb=$('tbody');
   if(t==='mora'){
     $('tTitle').textContent='Cheques en mora'+(C.mo.length?' ('+nf0.format(C.mo.length)+')':'');
+    const adm=IS_ADMIN, bar=$('bajaBar');
     const cols=['Cheque','Vencimiento','Días de mora','Estado','Comitente','Librador','Riesgo','Monto','Situación'];
-    th.innerHTML='<tr>'+cols.map(c=>'<th style="cursor:default">'+c+'</th>').join('')+'</tr>';
-    { const mo2=C.mo.slice().sort((a,b)=>b.m-a.m); TX={sheet:'Cheques en mora',file:'cheques_en_mora',title:'Cheques en mora',head:cols,
-        rows:mo2.map(r=>{ const open=moraOpen(r), dias=(isFinite(r.e)?r.e:todayD)-r.s; return [r.ins,xd(r.s),dias,r.est||'',D.com[r.com],D.lib[r.lib],D.rie[r.rie],Math.round(r.m*100)/100,open?'En mora':'Regularizado '+fmtDate(r.e)]; }),
-        fmts:[null,'dd/mm/yyyy','0',null,null,null,null,'#,##0.00',null],widths:[16,13,12,24,36,36,18,18,24]}; }
-    if(!C.mo.length){ tb.innerHTML='<tr><td colspan="9" class="nodata">Sin cheques en mora para esta selección</td></tr>'; return; }
-    tb.innerHTML=C.mo.slice().sort((a,b)=>b.m-a.m).slice(0,500).map(r=>{ const open=moraOpen(r), dias=(isFinite(r.e)?r.e:todayD)-r.s; return '<tr><td>'+esc(r.ins)+'</td><td>'+fmtDate(r.s)+'</td><td>'+dias+'</td><td>'+esc(r.est||'')+'</td><td>'+esc(D.com[r.com])+'</td><td>'+esc(D.lib[r.lib])+'</td><td>'+esc(D.rie[r.rie])+'</td><td>'+money(r.m)+'</td><td>'+(open?'<span class="pill">en mora</span>':'<span class="pill ok">regularizado '+fmtDate(r.e)+'</span>')+'</td></tr>'; }).join('');
+    const sitTxt=r=>{ const open=moraOpen(r); if(r.baja&&!open) return 'Baja por acuerdo '+fmtDate(r.baja.f)+(r.baja.m?' - '+r.baja.m:'')+(r.baja.u?' ('+r.baja.u+')':''); return open?'En mora':'Regularizado '+fmtDate(r.e); };
+    const dias=r=>Math.max(0,(isFinite(r.e)?r.e:todayD)-r.s);
+    const mo2=C.mo.slice().sort((a,b)=>b.m-a.m);
+    TX={sheet:'Cheques en mora',file:'cheques_en_mora',title:'Cheques en mora',head:cols,
+        rows:mo2.map(r=>[r.ins,xd(r.s),dias(r),r.est||'',D.com[r.com],D.lib[r.lib],D.rie[r.rie],Math.round(r.m*100)/100,sitTxt(r)]),
+        fmts:[null,'dd/mm/yyyy','0',null,null,null,null,'#,##0.00',null],widths:[16,13,12,24,36,36,18,18,40]};
+    th.innerHTML='<tr>'+(adm?'<th style="cursor:default;width:28px"><input type="checkbox" class="bchk" id="bAll" title="Seleccionar todos los que están en mora"></th>':'')+cols.map(c=>'<th style="cursor:default">'+c+'</th>').join('')+(adm?'<th style="cursor:default"></th>':'')+'</tr>';
+    if(!S.bsel) S.bsel=new Set();
+    if(!C.mo.length){ tb.innerHTML='<tr><td colspan="'+(cols.length+(adm?2:0))+'" class="nodata">Sin cheques en mora para esta selección</td></tr>'; bar.style.display='none'; return; }
+    const shown=mo2.slice(0,500);
+    tb.innerHTML=shown.map(r=>{ const open=moraOpen(r); const pill=(r.baja&&!open)?'<span class="pill baja" title="'+esc((r.baja.m||'Sin motivo')+(r.baja.u?' · '+r.baja.u:''))+'">baja por acuerdo '+fmtDate(r.baja.f)+'</span>'+(r.baja.m?' <small style="color:var(--mute)">'+esc(r.baja.m)+'</small>':''):open?'<span class="pill">en mora</span>':'<span class="pill ok">regularizado '+fmtDate(r.e)+'</span>';
+      return '<tr><td style="display:'+(adm?'':'none')+'">'+(adm&&open&&!r.baja?'<input type="checkbox" class="bchk bsel" data-i="'+esc(r.ins)+'"'+(S.bsel.has(r.ins)?' checked':'')+'>':'')+'</td><td>'+esc(r.ins)+'</td><td>'+fmtDate(r.s)+'</td><td>'+dias(r)+'</td><td>'+esc(r.est||'')+'</td><td>'+esc(D.com[r.com])+'</td><td>'+esc(D.lib[r.lib])+'</td><td>'+esc(D.rie[r.rie])+'</td><td>'+money(r.m)+'</td><td>'+pill+'</td><td style="display:'+(adm?'':'none')+'">'+(adm&&r.baja?'<button class="hbtn brev" data-i="'+esc(r.ins)+'" title="Volver a contarlo como mora">Revertir baja</button>':'')+'</td></tr>'; }).join('');
+    if(!adm){ tb.querySelectorAll('td[style*="display:none"]').forEach(x=>x.remove()); }
+    if(mo2.length>shown.length) tb.insertAdjacentHTML('beforeend','<tr><td colspan="'+(cols.length+(adm?2:0))+'" class="nodata">Se muestran los 500 de mayor monto; el Excel trae todos.</td></tr>');
+    if(adm){
+      const openIns=shown.filter(r=>moraOpen(r)&&!r.baja).map(r=>r.ins);
+      bar.style.display=openIns.length||S.bsel.size?'flex':'none';
+      if(!$('bajaF').value) $('bajaF').value=isoDay(todayD);
+      const upd=()=>{ $('bajaN').textContent=S.bsel.size?(S.bsel.size+' seleccionado(s)'):'Tildá los cheques que se dieron de baja por acuerdo:'; $('bajaGo').disabled=!S.bsel.size; $('bajaGo').style.opacity=S.bsel.size?1:.5; if($('bAll')) $('bAll').checked=openIns.length>0&&openIns.every(i=>S.bsel.has(i)); };
+      tb.querySelectorAll('.bsel').forEach(x=>x.onchange=()=>{ if(x.checked) S.bsel.add(x.dataset.i); else S.bsel.delete(x.dataset.i); upd(); });
+      $('bAll').onchange=e=>{ openIns.forEach(i=>{ if(e.target.checked) S.bsel.add(i); else S.bsel.delete(i); }); tb.querySelectorAll('.bsel').forEach(x=>x.checked=S.bsel.has(x.dataset.i)); upd(); };
+      upd();
+      $('bajaGo').onclick=async()=>{ const ids=[...S.bsel]; if(!ids.length) return; const f=$('bajaF').value||isoDay(todayD), m=$('bajaM').value.trim();
+        if(!confirm('¿Dar de baja '+ids.length+' cheque(s) por acuerdo, con fecha '+fmtDate(dayIso(f))+'? Dejan de figurar en mora desde esa fecha.')) return;
+        const r=await sb.from('mora_baja').upsert(ids.map(i=>({ins:i,fecha:f,motivo:m||null,usuario_email:USER.email})),{onConflict:'ins'}).select();
+        if(r.error||!r.data||!r.data.length){ alert('No se pudo guardar la baja: '+(r.error?r.error.message:'sin permiso (¿tabla mora_baja creada en Supabase?)')); return; }
+        S.bsel=new Set(); $('bajaM').value=''; await loadBajas(); buildMora(); update(); };
+      tb.querySelectorAll('.brev').forEach(x=>x.onclick=async()=>{ if(!confirm('¿Revertir la baja de '+x.dataset.i+'? Volverá a contarse como mora.')) return;
+        const r=await sb.from('mora_baja').delete().eq('ins',x.dataset.i).select(); if(r.error){ alert('No se pudo revertir: '+r.error.message); return; }
+        await loadBajas(); buildMora(); update(); });
+    } else bar.style.display='none';
     return; }
+  $('bajaBar').style.display='none';
   if(t==='ops'){
     const cols=[['c','Concertación'],['k','Cobro'],['ins','Instrumento'],['com','Comitente'],['lib','Librador'],['rie','Riesgo'],['m','Monto']];
     const so=S.osort;
@@ -710,6 +743,7 @@ function buildMora(){
     const reg=by.get(chpd); let com,lib,rie;
     if(reg){com=reg.com;lib=reg.lib;rie=reg.rie;} else { unm++; com=idxOf(D.com,'(SIN MATCH EN REGISTRO)'); lib=idxOf(D.lib,canonName(nrmName(libn))||'(sin librador)'); rie=idxOf(D.rie,'(SIN MATCH EN REGISTRO)'); }
     MO.push({s:vto,e,m:monto,com,lib,rie,ins:chpd,est:est||'IMPAGO (INV. PROPIO)'}); });
+  MO.forEach(r=>{ const b=BAJAS.get(r.ins); if(b){ r.baja=b; if(b.f<r.e) r.e=b.f; } }); /* baja por acuerdo: la mora termina en la fecha de baja */
   META.unmatched=unm;
 }
 function setData(reg,snaps,snapp){
@@ -752,7 +786,8 @@ const SUPABASE_ANON_KEY = (window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.key)
 // ========================================================================================================
 const INIT_HASH = location.hash || ''; /* se captura antes de que supabase-js lo limpie */
 const sb = (typeof supabase!=='undefined' && !/TU-PROYECTO/.test(SUPABASE_URL)) ? supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
-let USER=null, IS_ADMIN=false;
+let USER=null, IS_ADMIN=false, BAJAS=new Map();
+async function loadBajas(){ try{ const r=await sb.from('mora_baja').select('*'); if(r.error) throw r.error; BAJAS=new Map((r.data||[]).map(x=>[x.ins,{f:dayIso(String(x.fecha).slice(0,10)),m:x.motivo||'',u:x.usuario_email||''}])); META.bajaErr=null; }catch(e){ BAJAS=new Map(); META.bajaErr=e.message||String(e); } }
 async function authInit(){
   const box=$('auth'), msg=$('authMsg');
   if(!sb){ box.style.display='flex'; msg.textContent=(typeof supabase==='undefined')?'No se pudo cargar la librería de Supabase (¿la red de la empresa la bloquea?). Probá recargar con Ctrl+F5.':'No se encontró la configuración de Supabase. Verificá que el archivo config.js esté subido junto a index.html (misma carpeta) con tu URL y tu clave pública, y recargá con Ctrl+F5.'; return false; }
@@ -964,10 +999,12 @@ $('btnReset').onclick=async()=>{ if(!confirm('¿Descartar lo que cargaste y volv
   if(!ok) return;
   try{ await loadFromGitHub(); }catch(e){ META.gh={error:'Error al leer los datos: '+(e.message||e)}; $('ghBanner').style.display='none'; }
   try{ await loadHitos(); }catch(e){ alert('No se pudieron leer los hitos: '+(e.message||e)); }
+  await loadBajas();
   setData(REG,SNAPS,SNAPP);
   makeMulti($('cCom'),'com','comitentes'); makeCombo($('cLib'),'lib','libradores');
   update(); refreshStatus(); window.__listo=true;
   try{ sb.channel('hitos-cambios').on('postgres_changes',{event:'*',schema:'public',table:'hitos'},async()=>{ try{ await loadHitos(); update(); }catch(e){} }).subscribe(); }catch(e){}
+  try{ sb.channel('bajas-cambios').on('postgres_changes',{event:'*',schema:'public',table:'mora_baja'},async()=>{ try{ await loadBajas(); buildMora(); update(); }catch(e){} }).subscribe(); }catch(e){}
 })();
 window.addEventListener('resize',()=>{ if(window._C){ drawMain(window._C); drawFlows(window._C);} });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>update());
