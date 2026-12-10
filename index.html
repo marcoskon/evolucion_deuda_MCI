@@ -627,11 +627,16 @@ function table(C,vivoTot){
     const cols=['Cheque','Vencimiento','Días de mora','Estado','Comitente','Librador','Riesgo','Monto','Situación'];
     const sitTxt=r=>{ const open=moraOpen(r); if(r.baja&&!open) return 'Baja por acuerdo '+fmtDate(r.baja.f)+(r.baja.m?' - '+r.baja.m:'')+(r.baja.u?' ('+r.baja.u+')':''); return open?'En mora':'Regularizado '+fmtDate(r.e); };
     const dias=r=>Math.max(0,(isFinite(r.e)?r.e:todayD)-r.s);
-    const mo2=C.mo.slice().sort((a,b)=>b.m-a.m);
+    const ms=S.msort||(S.msort={k:'m',d:-1});
+    const keys=['ins','s','dias','est','com','lib','rie','m','sit'];
+    const sitK=r=>{ const o=moraOpen(r); return (o?0:(r.baja?1:2))*1e6+(o?0:(isFinite(r.e)?r.e:0)); };
+    const kv={ins:r=>r.ins||'',s:r=>r.s,dias:dias,est:r=>r.est||'',com:r=>D.com[r.com]||'',lib:r=>D.lib[r.lib]||'',rie:r=>D.rie[r.rie]||'',m:r=>r.m,sit:sitK};
+    const mo2=C.mo.slice().sort((a,b)=>{ const f=kv[ms.k], x=f(a), y=f(b); const v=typeof x==='string'?x.localeCompare(y,'es',{numeric:true}):x-y; return v?ms.d*v:b.m-a.m; });
     TX={sheet:'Cheques en mora',file:'cheques_en_mora',title:'Cheques en mora',head:cols,
         rows:mo2.map(r=>[r.ins,xd(r.s),dias(r),r.est||'',D.com[r.com],D.lib[r.lib],D.rie[r.rie],Math.round(r.m*100)/100,sitTxt(r)]),
         fmts:[null,'dd/mm/yyyy','0',null,null,null,null,'#,##0.00',null],widths:[16,13,12,24,36,36,18,18,40]};
-    th.innerHTML='<tr>'+(adm?'<th style="cursor:default;width:28px"><input type="checkbox" class="bchk" id="bAll" title="Seleccionar todos los que están en mora"></th>':'')+cols.map(c=>'<th style="cursor:default">'+c+'</th>').join('')+(adm?'<th style="cursor:default"></th>':'')+'</tr>';
+    th.innerHTML='<tr>'+(adm?'<th style="cursor:default;width:28px"><input type="checkbox" class="bchk" id="bAll" title="Seleccionar todos los que están en mora"></th>':'')+cols.map((c,i)=>'<th data-k="'+keys[i]+'" style="cursor:pointer" title="Ordenar por '+c.toLowerCase()+'">'+c+(ms.k===keys[i]?(ms.d<0?' ▾':' ▴'):'')+'</th>').join('')+(adm?'<th style="cursor:default"></th>':'')+'</tr>';
+    th.querySelectorAll('th[data-k]').forEach(x=>x.onclick=()=>{ const k=x.dataset.k; S.msort=ms.k===k?{k,d:-ms.d}:{k,d:(k==='m'||k==='s'||k==='dias'||k==='sit')?-1:1}; table(C,vivoTot); });
     if(!S.bsel) S.bsel=new Set();
     if(!C.mo.length){ tb.innerHTML='<tr><td colspan="'+(cols.length+(adm?2:0))+'" class="nodata">Sin cheques en mora para esta selección</td></tr>'; bar.style.display='none'; return; }
     const shown=mo2.slice(0,500);
